@@ -72,6 +72,10 @@ ethernet:
 logger:
   level: INFO
 
+# Heap sensors (below); updated once a minute.
+debug:
+  update_interval: 60s
+
 # The network address comes from DHCP. Reserve it in your router.
 
 # Interface to Aperta. Every entity below gets a state topic
@@ -127,6 +131,8 @@ teslawbc_web:
     - effective_target_sensor
     - poll_interval_sensor
     - uptime_sensor
+    - heap_free_sensor
+    - heap_block_sensor
     - twc_vehicle_current
     - twc_session_energy
     - twc_session_time
@@ -595,6 +601,14 @@ sensor:
     id: uptime_sensor
     name: "Uptime"
     entity_category: diagnostic
+  # Free memory, to spot a leak or fragmentation over days of uptime.
+  - platform: debug
+    free:
+      id: heap_free_sensor
+      name: "Heap Free"
+    block:
+      id: heap_block_sensor
+      name: "Heap Largest Block"
 
   # --- Wall Connector vitals (local API, status only) ---
   - platform: template

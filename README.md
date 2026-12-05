@@ -159,10 +159,12 @@ Example `GET /api/status`:
    "meter_ok":true,"charger_polling":true,"charger_poll_interval":191,"fallback_active":false,"control_lost":false,
    "wc_reachable":true,"wc_vehicle_connected":true,"wc_contactor_closed":true,"wc_vehicle_current":10.0,
    "wc_session_energy":3.2,"wc_session_time":1460,"wc_evse_state":11,
-   "uptime":4211,"firmware":"2026.10.2","ip_address":"192.168.1.57"}}
+   "uptime":4211,"heap_free":182344,"heap_largest_block":110592,"firmware":"2026.10.2","ip_address":"192.168.1.57"}}
 ```
 
 Values that are not known yet are `null`.
+
+The web server holds up to 7 connections at once and closes the oldest when an 8th arrives, so Aperta may keep its HTTP session open. Connections from clients that vanished without closing are dropped after about 90 s of silence (TCP keepalive). `heap_free` and `heap_largest_block` (bytes, also on MQTT) show whether memory runs low over days of uptime.
 
 **MQTT** connects to the broker set on the web page, with the topic prefix `teslawbc`. TeslaWBC publishes every change, retained; Aperta sends commands to `…/command` topics. Payloads are plain text.
 

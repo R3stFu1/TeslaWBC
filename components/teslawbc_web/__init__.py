@@ -11,7 +11,17 @@ from pathlib import Path
 
 import esphome.codegen as cg
 from esphome.components.esp32 import add_idf_component
-from esphome.components import binary_sensor, button, number, select, sensor, switch, text_sensor
+from esphome.components import (
+    binary_sensor,
+    button,
+    number,
+    select,
+    sensor,
+    socket,
+    switch,
+    text_sensor,
+    web_server_base,
+)
 import esphome.config_validation as cv
 from esphome.const import CONF_ID
 from esphome.core import CORE
@@ -34,7 +44,34 @@ CONF_DEFAULT_MQTT_PORT = "default_mqtt_port"
 teslawbc_web_ns = cg.esphome_ns.namespace("teslawbc_web")
 TeslaWbcWeb = teslawbc_web_ns.class_("TeslaWbcWeb", cg.Component)
 
-CONFIG_SCHEMA = cv.Schema(
+# Browser and REST connections the page and Aperta keep open at once. Equal to
+# ESP-IDF's httpd max_open_sockets (7): the server only closes the oldest
+# connection for a new one once all 7 are in use, so the network stack must
+# have a socket for each of them. With fewer, new connections are reset
+# ("error in accept (23)") while idle keep-alive connections hold the rest.
+HTTP_CLIENTS = 7
+# Outgoing HTTP to the Wall Connector (vitals poll) and the web server's
+# internal control socket, which ESPHome 2026.10 does not count.
+EXTRA_SOCKETS = 2
+
+
+def _consume_sockets(config):
+    """Reserve network sockets for the web server's clients.
+
+    ESPHome sizes CONFIG_LWIP_MAX_SOCKETS from what components register.
+    web_server does this for its own clients; this component replaces it, so
+    it has to register them itself.
+    """
+    add_httpd_clients = getattr(web_server_base, "add_httpd_clients", None)
+    if add_httpd_clients is not None:  # ESPHome 2026.11+
+        add_httpd_clients(HTTP_CLIENTS, "teslawbc_web")
+    else:
+        socket.consume_sockets(HTTP_CLIENTS, "teslawbc_web")(config)
+    socket.consume_sockets(EXTRA_SOCKETS, "teslawbc_web_extra")(config)
+    return config
+
+
+_SCHEMA = cv.Schema(
     {
         cv.GenerateID(): cv.declare_id(TeslaWbcWeb),
         cv.Required(CONF_MODE): cv.use_id(select.Select),
@@ -53,6 +90,8 @@ CONFIG_SCHEMA = cv.Schema(
         cv.Optional(CONF_DEFAULT_MQTT_PORT, default=1883): cv.port,
     }
 ).extend(cv.COMPONENT_SCHEMA)
+
+CONFIG_SCHEMA = cv.All(_SCHEMA, _consume_sockets)
 
 
 def _page_array() -> str:

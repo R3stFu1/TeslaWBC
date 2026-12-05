@@ -121,6 +121,22 @@ void TeslaWbcWeb::set_password_(const std::string &password) {
   this->hash_password_(this->cfg_.password_salt, password, this->cfg_.password_hash);
 }
 
+// TCP keepalive on a client connection, so a client that vanished without
+// closing (laptop asleep, Aperta restarted, cable pulled) is noticed and its
+// socket freed after about a minute and a half instead of never.
+static void enable_keepalive(int fd) {
+  if (fd < 0)
+    return;
+  int on = 1;
+  lwip_setsockopt(fd, SOL_SOCKET, SO_KEEPALIVE, &on, sizeof(on));
+#if defined(TCP_KEEPIDLE) && defined(TCP_KEEPINTVL) && defined(TCP_KEEPCNT)
+  int idle = 60, interval = 10, count = 3;
+  lwip_setsockopt(fd, IPPROTO_TCP, TCP_KEEPIDLE, &idle, sizeof(idle));
+  lwip_setsockopt(fd, IPPROTO_TCP, TCP_KEEPINTVL, &interval, sizeof(interval));
+  lwip_setsockopt(fd, IPPROTO_TCP, TCP_KEEPCNT, &count, sizeof(count));
+#endif
+}
+
 uint32_t TeslaWbcWeb::client_key_(AsyncWebServerRequest *request) {
   // The client's IP address, hashed into a key for the login lockout.
   int fd = httpd_req_to_sockfd(*request);
@@ -240,6 +256,7 @@ void TeslaWbcWeb::send_error_(AsyncWebServerRequest *request, int code, const ch
 }
 
 void TeslaWbcWeb::handleRequest(AsyncWebServerRequest *request) {
+  enable_keepalive(httpd_req_to_sockfd(*request));
   char buf[AsyncWebServerRequest::URL_BUF_SIZE];
   std::string url = request->url_to(buf).c_str();
   bool post = request->method() == HTTP_POST;
